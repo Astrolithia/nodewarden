@@ -1,7 +1,7 @@
 <p align="center">
   <img src="./NodeWarden.svg" alt="NodeWarden Logo" />
 </p>
-
+ 
 <p align="center">
   Bitwarden-compatible server running on Cloudflare Workers
 </p>
