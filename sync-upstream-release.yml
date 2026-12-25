@@ -1,0 +1,54 @@
+name: Sync Upstream Release
+
+on:
+  schedule:
+    # 每天北京时间 10:00（UTC 02:00）检查一次上游正式 Release
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-release
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Sync latest upstream release
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          UPSTREAM_REPO: shuaiplus/nodewarden
+        run: |
+          set -euo pipefail
+
+          LATEST_TAG="$(gh api "repos/${UPSTREAM_REPO}/releases/latest" --jq '.tag_name')"
+          if [ -z "${LATEST_TAG}" ] || [ "${LATEST_TAG}" = "null" ]; then
+            echo "No published release found on ${UPSTREAM_REPO}."
+            exit 0
+          fi
+          echo "Latest upstream release: ${LATEST_TAG}"
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --force --no-tags upstream "refs/tags/${LATEST_TAG}:refs/tags/upstream-${LATEST_TAG}"
+
+          TAG_COMMIT="$(git rev-parse "refs/tags/upstream-${LATEST_TAG}^{commit}")"
+          if git merge-base --is-ancestor "${TAG_COMMIT}" HEAD; then
+            echo "Current main already contains ${LATEST_TAG} (${TAG_COMMIT}); nothing to do."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git merge --no-edit -X theirs -m "chore: sync upstream release ${LATEST_TAG}" "${TAG_COMMIT}"
+          git push origin HEAD:main
+          echo "Successfully synced ${LATEST_TAG} to main."
